@@ -39,3 +39,13 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: fintech-backend-reader
+---
+# PostgreSQL no necesita hablar con la API de Kubernetes: sin token montado.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fintech-postgres
+  namespace: fintech
+  labels:
+    app: postgres
+automountServiceAccountToken: false

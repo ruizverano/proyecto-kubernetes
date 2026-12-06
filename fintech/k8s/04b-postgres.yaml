@@ -1,0 +1,101 @@
+# ---------------------------------------------------------------------------
+# Base de datos PostgreSQL: Deployment + Service interno (ClusterIP).
+# Los datos viven en el PVC postgres-data (PV hostPath en fintech-control).
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: fintech
+  labels:
+    app: postgres
+    tier: database
+spec:
+  replicas: 1                  # una única instancia escribe en el volumen
+  strategy:
+    type: Recreate             # el pod viejo libera el volumen antes de crear el nuevo
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+        tier: database
+    spec:
+      # El PV hostPath vive en fintech-control.
+      nodeSelector:
+        kubernetes.io/hostname: fintech-control
+      serviceAccountName: fintech-postgres
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70          # usuario "postgres" de la imagen alpine
+        runAsGroup: 70
+        fsGroup: 70            # permisos de escritura sobre el volumen
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16.15-alpine3.23
+          ports:
+            - name: postgres
+              containerPort: 5432
+          envFrom:
+            - configMapRef:
+                name: postgres-config   # POSTGRES_DB y PGDATA
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data
+---
+# Service ClusterIP: la BD solo es accesible dentro del clúster (DNS "postgres").
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: fintech
+  labels:
+    app: postgres
+spec:
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

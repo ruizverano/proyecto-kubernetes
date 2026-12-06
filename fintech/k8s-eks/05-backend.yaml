@@ -7,9 +7,12 @@ metadata:
     app: backend
     tier: api
 spec:
-  replicas: 1
+  replicas: 2                  # la API ya no guarda estado (datos en PostgreSQL)
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: backend
@@ -24,12 +27,11 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
-        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: api
-          image: ingruiz/fintech-backend:act3
+          image: ingruiz/fintech-backend:act3-pg   # imagen con driver PostgreSQL
           imagePullPolicy: Always
           ports:
             - name: http
@@ -43,12 +45,20 @@ spec:
                 secretKeyRef:
                   name: fintech-secrets
                   key: APP_INTERNAL_TOKEN
-          volumeMounts:
-            - name: sqlite-data
-              mountPath: /usr/src/app/data
+            # Credenciales de la BD: Secret creado en el despliegue (ver COMO_EKS.txt)
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_PASSWORD
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -70,13 +80,10 @@ spec:
             httpGet:
               path: /api/health
               port: http
-            initialDelaySeconds: 15
-            periodSeconds: 10
+            initialDelaySeconds: 60
+            periodSeconds: 15
             timeoutSeconds: 3
-            failureThreshold: 3
-      volumes:
-        - name: sqlite-data
-          emptyDir: {}
+            failureThreshold: 4
 ---
 apiVersion: v1
 kind: Service
