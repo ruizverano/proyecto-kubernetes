@@ -185,8 +185,8 @@ def main():
         "José Andrés Diaz Ayala",
         "Juseh Roger Alcivar Cansiong",
         "Fernando Patricio Hernandez Carrasco",
-        "Cristian Bernardo Ruiz Verano",
         "Yader Gonzalo Ayala Contreras",
+        "Cristian Bernardo Ruiz Verano",
         "6 de diciembre de 2026",
     ):
         p = doc.add_paragraph()
