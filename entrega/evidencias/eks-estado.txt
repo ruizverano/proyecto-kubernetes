@@ -1,0 +1,16 @@
+# EKS fintech-act3 (us-east-1) — 6 dic 2026
+
+Nodos (kubectl get nodes):
+ip-172-31-0-161.ec2.internal   Ready   <none>   v1.31.1-eks-9ad8fea
+ip-172-31-18-56.ec2.internal   Ready   <none>   v1.31.1-eks-9ad8fea
+
+Pods (kubectl get pods -n fintech):
+backend-...    1/1  Running
+frontend-...   1/1  Running
+frontend-...   1/1  Running
+
+Service frontend LoadBalancer:
+EXTERNAL-IP: a70330026bee9491dac1096a824525df-644283033.us-east-1.elb.amazonaws.com
+
+curl http://$HOST/  -> HTTP 200
+curl http://$HOST/api/health -> {"status":"ok","message":"FinTech API is running"}

@@ -1,0 +1,13 @@
+# En EKS (Academy) evitamos PVC/EBS: el driver CSI suele faltar o LabRole
+# no puede crear volúmenes. emptyDir basta para la demo con SQLite.
+# (En el lab local kubeadm sí usamos PVC hostPath.)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: storage-note
+  namespace: fintech
+  labels:
+    app: backend
+    storage: sqlite
+data:
+  note: "SQLite en emptyDir (sin EBS/PVC en este entorno Academy)"

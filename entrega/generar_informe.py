@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Informe de la actividad 3 de Contenedores (Kubernetes en Vagrant)."""
+"""Informe de la actividad 3 de Contenedores (Kubernetes local + Amazon EKS)."""
 
 from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt, RGBColor
+from docx.shared import Cm, Inches, Pt, RGBColor
 
 BASE = Path(__file__).resolve().parent
-FINTECH = BASE.parent / "fintech"
-K8S = FINTECH / "k8s"
+ROOT = BASE.parent
+FINTECH = ROOT / "fintech"
 OUT = BASE / "Informe_Actividad3_Contenedores_Grupo.docx"
 AZUL = RGBColor(0x1F, 0x4E, 0x79)
 EV = BASE / "evidencias" / "kubectl-estado.txt"
+EV_EKS = BASE / "evidencias" / "eks-estado.txt"
+CAP = ROOT / "compartir_equipo" / "captures"
+if not CAP.exists():
+    CAP = BASE / "evidencias" / "eks"
 
 
 def read_text(path: Path) -> str:
@@ -98,6 +102,23 @@ def code_block(doc, text):
         add_text(p, line if line else " ", name="Liberation Mono", size=8)
 
 
+def add_figure(doc, path: Path, caption: str, width_in=5.8):
+    if not path.exists():
+        body(doc, f"[Figura no disponible: {path.name}]")
+        return
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(6)
+    p.paragraph_format.space_after = Pt(2)
+    run = p.add_run()
+    run.add_picture(str(path), width=Inches(width_in))
+    cap = doc.add_paragraph()
+    cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    cap.paragraph_format.line_spacing = 1.15
+    cap.paragraph_format.space_after = Pt(10)
+    add_text(cap, caption, size=9, color=RGBColor(0x44, 0x44, 0x44))
+
+
 def main():
     doc = Document()
     section = doc.sections[0]
@@ -166,7 +187,7 @@ def main():
         "Fernando Patricio Hernandez Carrasco",
         "Cristian Bernardo Ruiz Verano",
         "Yader Gonzalo Ayala Contreras",
-        "5 de diciembre de 2026",
+        "6 de diciembre de 2026",
     ):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -177,48 +198,34 @@ def main():
     heading(doc, "1. Objetivo de la entrega")
     body(
         doc,
-        "Esta actividad grupal toma la aplicación FinTech Solutions de las prácticas anteriores y la despliega en un clúster de Kubernetes de dos nodos: un control-plane y un worker. El laboratorio se ejecuta de forma aislada en máquinas virtuales con Vagrant y el proveedor libvirt/KVM, sin instalar el clúster directamente sobre el sistema anfitrión.",
+        "Esta actividad grupal toma la aplicación FinTech Solutions de las prácticas anteriores y la despliega en un clúster de Kubernetes de dos nodos. Se documentan dos entornos equivalentes: (A) laboratorio local aislado con Vagrant + libvirt/KVM y kubeadm; (B) Amazon EKS en AWS Academy Learner Lab (us-east-1), alineado con el criterio del equipo de trabajar en la nube gestionada.",
     )
     body(
         doc,
-        "Quedan cubiertas las tareas mínimas del enunciado: creación del clúster, definición de cargas de trabajo, servicios y redes, almacenamiento, seguridad, puesta en marcha de la aplicación y documentación del proceso. La entrega consiste en los ficheros declarativos (ZIP) y este informe en PDF.",
-    )
-    body(
-        doc,
-        "Cobertura de la rúbrica: (1) clúster con control-plane y worker; (2) cargas de trabajo Deployments con configuración, almacenamiento y seguridad; (3) publicación mediante Services NodePort y verificación HTTP; (4) este informe y el ZIP reproducible. Cualquier ajuste del grupo se aplica sobre esos mismos entregables.",
+        "Quedan cubiertas las tareas mínimas del enunciado: creación del clúster, cargas de trabajo, servicios y redes, almacenamiento, seguridad, puesta en marcha y documentación. La entrega consiste en los ficheros declarativos (ZIP) y este informe en PDF.",
     )
 
     heading(doc, "2. Aplicación de partida")
     body(
         doc,
-        "La aplicación es la misma del proyecto transversal. El frontend es una interfaz React servida por Nginx. El backend es una API Node.js/Express con persistencia SQLite. Al iniciar, la API crea las tablas e inserta un administrador y cuatro movimientos de ejemplo (ingresos 3.200 € y 450 €; gastos 780 € y 240 €). Nginx reenvía /api al Service backend dentro del clúster.",
+        "El frontend es React servido por Nginx. El backend es Node.js/Express con SQLite. Al iniciar, la API crea tablas e inserta un administrador y cuatro movimientos de ejemplo (ingresos 3.200 € y 450 €; gastos 780 € y 240 €; balance 2.630 €). Nginx reenvía /api al Service backend dentro del clúster.",
     )
 
-    heading(doc, "3. Creación del clúster")
-    heading(doc, "3.1. Máquinas virtuales con Vagrant/KVM", level=2)
+    heading(doc, "3. Entorno A — Clúster local (Vagrant/KVM + kubeadm)")
+    heading(doc, "3.1. Creación del clúster", level=2)
     body(
         doc,
-        "Se definieron dos VMs Ubuntu 22.04 en la red privada libvirt vagrant-56. fintech-control usa la IP 192.168.56.30 y fintech-worker la 192.168.56.31. Cada VM dispone de 2 vCPU y 3 GiB de RAM. El fichero Vagrantfile y los scripts de provisioning/ instalan containerd, kubeadm, kubelet y kubectl (v1.31).",
+        "Se definieron dos VMs Ubuntu 22.04 en la red privada libvirt vagrant-56: fintech-control (192.168.56.30) y fintech-worker (192.168.56.31), con 2 vCPU y 3 GiB de RAM cada una. Vagrantfile y provisioning/ instalan containerd, kubeadm, kubelet y kubectl (v1.31). Arranque secuencial: init en el control-plane y join del worker.",
     )
     body(
         doc,
-        "El arranque es secuencial: primero el control-plane (kubeadm init), después se extrae el comando de join al anfitrión y se levanta el worker. Así se evita depender de un synced_folder bidireccional: en este laboratorio se usa rsync unidireccional host→guest.",
-    )
-
-    heading(doc, "3.2. Inicialización y red de pods", level=2)
-    body(
-        doc,
-        "En el control-plane se ejecutó kubeadm init con --apiserver-advertise-address=192.168.56.30 y --pod-network-cidr=192.168.0.0/16. Como CNI se instaló Calico, que soporta NetworkPolicy (necesario para el criterio de seguridad). Se eliminó el taint del control-plane para poder programar cargas también en ese nodo en un laboratorio de solo dos máquinas.",
-    )
-    body(
-        doc,
-        "Resultado verificado: ambos nodos en estado Ready, con containerd como runtime y las IPs internas 192.168.56.30 y 192.168.56.31.",
+        "kubeadm init usó --apiserver-advertise-address=192.168.56.30 y --pod-network-cidr=192.168.0.0/16. Como CNI se instaló Calico (soporta NetworkPolicy). Ambos nodos quedaron Ready.",
     )
 
-    heading(doc, "4. Cargas de trabajo")
+    heading(doc, "3.2. Cargas, servicios, almacenamiento y seguridad", level=2)
     body(
         doc,
-        "Las cargas se definen como Deployments en el namespace fintech. El backend corre con una réplica (SQLite no admite escritores concurrentes sobre el mismo fichero) y estrategia Recreate. El frontend corre con dos réplicas para demostrar escalado y balanceo a través del Service. Ambos Deployments declaran probes HTTP de readiness y liveness, límites de CPU/memoria y SecurityContext restrictivo.",
+        "Deployments en el namespace fintech: backend con 1 réplica (SQLite) y estrategia Recreate; frontend con 2 réplicas. Services NodePort 30080 (frontend) y 30050 (backend). Persistencia con PV hostPath + PVC sqlite-data anclados a fintech-control. Seguridad: ResourceQuota/LimitRange, Secret, ConfigMaps, ServiceAccounts, Role/RoleBinding, SecurityContext restrictivo y NetworkPolicies con denegación por defecto.",
     )
     add_table(
         doc,
@@ -230,72 +237,100 @@ def main():
     )
     body(
         doc,
-        "Las imágenes se construyen en el anfitrión con Docker y se importan en el namespace k8s.io de containerd de ambos nodos mediante ctr images import. De este modo imagePullPolicy: IfNotPresent encuentra la imagen local sin registro externo.",
+        "Las imágenes se construyen en el anfitrión con Docker y se importan en containerd de ambos nodos (ctr images import). Verificación HTTP contra 192.168.56.30: /api/health ok; /api/summary con income 3650, expense 1020 y balance 2630; UI en :30080 con HTTP 200.",
     )
-
-    heading(doc, "5. Servicios, balanceo y redes")
-    body(
-        doc,
-        "Cada carga tiene un Service de tipo NodePort. frontend publica el puerto de nodo 30080 (mapeado al contenedor 8080). backend publica el 30050 (contenedor 5000). kube-proxy balancea el tráfico entre las réplicas del frontend. Dentro del clúster, Nginx resuelve el nombre DNS backend al ClusterIP del Service de la API.",
-    )
-    body(
-        doc,
-        "La red de pods la aporta Calico. Además se aplicaron NetworkPolicies: denegación por defecto de ingress en el namespace, apertura del puerto 8080 hacia los pods frontend y permiso al backend solo desde pods con etiqueta app=frontend (más el acceso NodePort necesario para las pruebas externas).",
-    )
-
-    heading(doc, "6. Almacenamiento")
-    body(
-        doc,
-        "El fichero SQLite se persiste en un PersistentVolume de tipo hostPath (/data/fintech-sqlite) enlazado a un PersistentVolumeClaim sqlite-data con StorageClass fintech-hostpath. El PV declara nodeAffinity hacia fintech-control y el Deployment del backend usa el mismo nodeSelector, de modo que la réplica siempre escribe en el mismo volumen. El reclaimPolicy es Retain para no perder datos al borrar el PVC por error.",
-    )
-
-    heading(doc, "7. Seguridad")
-    body(doc, "Se aplicaron varias capas alineadas con el objetivo de políticas de seguridad del enunciado:")
-    bullet(doc, "Namespace fintech con ResourceQuota y LimitRange.")
-    bullet(doc, "Secret fintech-secrets (token interno y correo de administración) inyectado como variable de entorno.")
-    bullet(doc, "ConfigMaps para la configuración no sensible (PORT, ruta SQLite, nginx.conf).")
-    bullet(doc, "ServiceAccounts propias (fintech-backend, fintech-frontend) y Role/RoleBinding de solo lectura de ConfigMaps/Secrets para la API.")
-    bullet(doc, "SecurityContext: runAsNonRoot, drop de capabilities ALL, seccomp RuntimeDefault; frontend con readOnlyRootFilesystem y volúmenes emptyDir para caché/tmp.")
-    bullet(doc, "NetworkPolicies con denegación por defecto e ingress explícito.")
-
-    heading(doc, "8. Puesta en marcha y verificación")
-    body(
-        doc,
-        "La secuencia operativa quedó encapsulada en scripts/01-crear-cluster.sh, 02-construir-imagenes.sh, 03-desplegar.sh y 04-verificar.sh. Tras el despliegue, los tres pods de aplicación quedaron Running (1 backend + 2 frontend), el PVC Bound y los Services NodePort activos.",
-    )
-    body(
-        doc,
-        "Comprobaciones HTTP desde el anfitrión contra 192.168.56.30: GET /api/health devolvió status ok; GET /api/summary devolvió income 3650, expense 1020 y balance 2630; la interfaz en el puerto 30080 respondió HTTP 200 y el proxy /api/health a través de Nginx también respondió correctamente. El NodePort del worker (192.168.56.31:30050) alcanzó igualmente la API, lo que confirma el balanceo a nivel de clúster.",
-    )
-
     evid = read_text(EV).strip()
     if evid:
-        body(doc, "Extracto del estado del clúster capturado tras la puesta en marcha:", space_after=4)
+        body(doc, "Extracto del estado del clúster local:", space_after=4)
         code_block(doc, evid)
 
-    heading(doc, "9. Ficheros declarativos entregados")
+    heading(doc, "4. Entorno B — Amazon EKS (AWS Academy)")
+    heading(doc, "4.1. Creación del clúster y grupo de nodos", level=2)
+    body(
+        doc,
+        "En AWS Academy Learner Lab (cuenta de laboratorio, región us-east-1) se creó el clúster EKS fintech-act3 con configuración personalizada y Auto Mode desactivado (el rol LabRole del lab no permite el modo automático). Kubernetes 1.31, rol de clúster LabRole, VPC por defecto con varias subredes y endpoint público+privado.",
+    )
+    body(
+        doc,
+        "Tras el control plane Active se añadió el grupo de nodos administrado fintech-workers: 2 nodos On-Demand t3.medium, AMI Amazon Linux 2023, disco 20 GiB, escalado deseado/mín/máx = 2, rol LabRole y SSH desactivado. Ambos nodos pasaron a Ready; la conexión se hizo desde AWS CloudShell con aws eks update-kubeconfig.",
+    )
+    add_figure(
+        doc,
+        CAP / "Captura de pantalla_20261206_104326.png",
+        "Figura 1. Grupo de nodos fintech-workers en estado Activo (consola EKS).",
+    )
+    add_figure(
+        doc,
+        CAP / "Captura de pantalla_20261206_104818.png",
+        "Figura 2. Dos nodos Ready y kubeconfig actualizado desde CloudShell.",
+    )
+
+    heading(doc, "4.2. Imágenes, manifiestos y adaptaciones EKS", level=2)
+    body(
+        doc,
+        "Las mismas imágenes de aplicación se etiquetaron y publicaron en Docker Hub (ingruiz/fintech-backend:act3 e ingruiz/fintech-frontend:act3) para evitar la fricción de credenciales temporales de ECR en el laboratorio Academy. Los manifiestos EKS viven en k8s-eks/: mismos namespace, ConfigMaps, Secret, RBAC y NetworkPolicies que en local.",
+    )
+    body(
+        doc,
+        "Diferencias respecto al lab kubeadm: (1) sin nodeSelector hacia fintech-control; (2) Service frontend tipo LoadBalancer (ELB clásico) y backend ClusterIP; (3) almacenamiento SQLite en emptyDir, porque el PVC gp2 quedó Pending (provisioner in-tree / falta de EBS CSI usable con LabRole). Se documenta como limitación del entorno Academy, no del diseño de la app.",
+    )
     add_table(
         doc,
-        ["Fichero", "Contenido"],
+        ["Aspecto", "Local (kubeadm)", "EKS (Academy)"],
         [
-            ["Vagrantfile", "Dos VMs, red vagrant-56, recursos y provisioners"],
-            ["provisioning/*.sh", "Base común, init del control-plane y join del worker"],
-            ["k8s/00-namespace.yaml", "Namespace, ResourceQuota, LimitRange"],
-            ["k8s/01-configmap.yaml", "Configuración backend y Nginx"],
-            ["k8s/02-secret.yaml", "Secretos de la aplicación"],
-            ["k8s/03-storage.yaml", "PersistentVolume y PersistentVolumeClaim"],
-            ["k8s/04-rbac.yaml", "ServiceAccounts, Role y RoleBinding"],
-            ["k8s/05-backend.yaml", "Deployment y Service NodePort de la API"],
-            ["k8s/06-frontend.yaml", "Deployment (2 réplicas) y Service NodePort"],
-            ["k8s/07-networkpolicy.yaml", "Políticas de red"],
-            ["scripts/*.sh", "Automatización de clúster, imágenes, despliegue y verificación"],
+            ["Nodos", "2 VMs Vagrant", "2 EC2 t3.medium (managed node group)"],
+            ["Imágenes", "ctr import local", "Docker Hub ingruiz/*:act3"],
+            ["Frontend", "NodePort 30080", "LoadBalancer (ELB)"],
+            ["Backend", "NodePort 30050", "ClusterIP"],
+            ["SQLite", "PVC hostPath", "emptyDir (sin EBS CSI)"],
+            ["CNI / políticas", "Calico + NetworkPolicy", "VPC CNI + mismas políticas declaradas"],
         ],
     )
 
-    heading(doc, "10. Conclusiones")
+    heading(doc, "4.3. Puesta en marcha y verificación en EKS", level=2)
     body(
         doc,
-        "Se ha construido un clúster Kubernetes real de dos nodos en un entorno aislado con Vagrant/KVM y se ha desplegado la aplicación FinTech de forma declarativa. Las cargas de trabajo, el almacenamiento persistente, la publicación mediante Services NodePort y las medidas de seguridad (RBAC, Secrets, SecurityContext y NetworkPolicy) cubren la rúbrica de la actividad. El laboratorio puede reproducirse con los scripts incluidos y destruirse con vagrant destroy -f sin dejar el clúster instalado en el anfitrión.",
+        "Desde CloudShell se aplicó fintech-eks-all.yaml. Tras sustituir el volumen del backend por emptyDir, los tres pods quedaron Running (1 backend + 2 frontend). El Service frontend obtuvo EXTERNAL-IP del ELB. curl devolvió HTTP 200 en / y {\"status\":\"ok\"} en /api/health. El navegador mostró el Dashboard financiero con los mismos totales que en local (3.650 / 1.020 / 2.630 €).",
+    )
+    add_figure(
+        doc,
+        CAP / "Captura de pantalla_20261206_114104.png",
+        "Figura 3. Aplicación de manifiestos; frontend Running y backend pendiente del PVC.",
+    )
+    add_figure(
+        doc,
+        CAP / "Captura de pantalla_20261206_114444.png",
+        "Figura 4. Tras emptyDir: backend y frontends Running; LoadBalancer con EXTERNAL-IP.",
+    )
+    add_figure(
+        doc,
+        CAP / "Captura de pantalla_20261206_114810.png",
+        "Figura 5. FinTech Dashboard publicado por el ELB de EKS (verificación funcional).",
+    )
+    evid_eks = read_text(EV_EKS).strip()
+    if evid_eks:
+        body(doc, "Extracto de verificación EKS:", space_after=4)
+        code_block(doc, evid_eks)
+
+    heading(doc, "5. Ficheros declarativos entregados")
+    add_table(
+        doc,
+        ["Fichero / carpeta", "Contenido"],
+        [
+            ["Vagrantfile + provisioning/", "Clúster local de dos nodos"],
+            ["k8s/*.yaml", "Manifiestos del laboratorio kubeadm"],
+            ["k8s-eks/*.yaml", "Manifiestos adaptados a Amazon EKS"],
+            ["fintech-eks-all.yaml", "Manifiesto único para CloudShell"],
+            ["scripts/*.sh", "Automatización local (cluster, imágenes, deploy, verify)"],
+            ["COMO_EJECUTAR.txt / COMO_EKS.txt", "Guías operativas local y EKS"],
+            ["backend/ + frontend/", "Código y Dockerfiles de la aplicación"],
+        ],
+    )
+
+    heading(doc, "6. Conclusiones")
+    body(
+        doc,
+        "Se ha desplegado FinTech de forma declarativa en dos clústeres de dos nodos: uno reproducible en Vagrant/KVM y otro gestionado en Amazon EKS dentro de AWS Academy. Las cargas, el balanceo, la seguridad (RBAC, Secrets, SecurityContext, NetworkPolicy) y la verificación HTTP cubren la rúbrica. Las adaptaciones EKS (LoadBalancer, Docker Hub, emptyDir) responden a límites reales del laboratorio cloud sin cambiar la arquitectura de la aplicación. El entorno local se destruye con vagrant destroy -f; el de AWS se elimina borrando el clúster fintech-act3 para no consumir crédito.",
     )
 
     doc.save(OUT)
