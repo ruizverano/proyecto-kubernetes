@@ -1,0 +1,10 @@
+.vagrant/
+.images/
+.kube/
+.kube-join.sh
+node_modules/
+dist/
+*.db
+*.log
+.~lock.*
+.DS_Store

@@ -1,0 +1,207 @@
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #eaf3ff;
+  background: #08121f;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #060d18 0%, #101f32 100%);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.app-shell {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 20px 60px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #7cb4ff;
+}
+
+h1 {
+  margin: 10px 0 0;
+  font-size: clamp(2rem, 3vw, 3rem);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 18px;
+}
+
+.card {
+  background: rgba(15, 24, 39, 0.95);
+  border: 1px solid rgba(140, 182, 255, 0.2);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 16px 35px rgba(4, 10, 18, 0.35);
+}
+
+.card span {
+  display: block;
+  color: #a4bfdc;
+  margin-bottom: 8px;
+}
+
+.card strong {
+  font-size: 1.9rem;
+}
+
+.card.income strong {
+  color: #67e8a8;
+}
+
+.card.expense strong {
+  color: #ff8f7d;
+}
+
+.card.balance strong {
+  color: #8ec5ff;
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.form-card,
+.list-card {
+  min-height: 320px;
+}
+
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #dfeeff;
+}
+
+input,
+select,
+button {
+  border-radius: 10px;
+  border: 1px solid rgba(142, 197, 255, 0.28);
+  background: rgba(6, 15, 26, 0.8);
+  color: #ebf5ff;
+  padding: 12px 14px;
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid rgba(103, 173, 255, 0.7);
+  border-color: transparent;
+}
+
+button {
+  margin-top: 8px;
+  background: linear-gradient(135deg, #3d9cff 0%, #1a6de8 100%);
+  border: none;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+button:hover {
+  transform: translateY(-1px);
+  opacity: 0.96;
+}
+
+.error-message {
+  margin: 0;
+  color: #ff8c8c;
+}
+
+.transaction-list {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.transaction-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(6, 15, 26, 0.75);
+  border: 1px solid rgba(146, 181, 235, 0.14);
+}
+
+.transaction-list strong,
+.transaction-list small {
+  display: block;
+}
+
+.transaction-list small {
+  color: #9fb7d2;
+}
+
+.amount-wrap {
+  text-align: right;
+}
+
+.income-item .amount-wrap span {
+  color: #67e8a8;
+}
+
+.expense-item .amount-wrap span {
+  color: #ff8f7d;
+}
+
+@media (max-width: 800px) {
+  .summary-grid,
+  .panel-grid {
+    grid-template-columns: 1fr;
+  }
+}

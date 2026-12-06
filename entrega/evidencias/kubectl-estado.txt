@@ -1,0 +1,46 @@
+NAME              STATUS   ROLES           AGE   VERSION    INTERNAL-IP     EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION      CONTAINER-RUNTIME
+fintech-control   Ready    control-plane   15m   v1.31.14   192.168.56.30   <none>        Ubuntu 22.04.3 LTS   5.15.0-91-generic   containerd://2.2.1
+fintech-worker    Ready    <none>          11m   v1.31.14   192.168.56.31   <none>        Ubuntu 22.04.3 LTS   5.15.0-91-generic   containerd://2.2.1
+
+NAME                            READY   STATUS    RESTARTS   AGE
+pod/backend-5cb8f4f9b6-dqd2g    1/1     Running   0          23s
+pod/frontend-554fb9788f-md6xc   1/1     Running   0          3m36s
+pod/frontend-554fb9788f-w8j7w   1/1     Running   0          3m36s
+
+NAME               TYPE       CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+service/backend    NodePort   10.97.137.142   <none>        5000:30050/TCP   3m36s
+service/frontend   NodePort   10.110.55.7     <none>        80:30080/TCP     3m36s
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/backend    1/1     1            1           3m36s
+deployment.apps/frontend   2/2     2            2           3m36s
+
+NAME                                  DESIRED   CURRENT   READY   AGE
+replicaset.apps/backend-58f5d4c9fd    0         0         0       23s
+replicaset.apps/backend-5cb8f4f9b6    1         1         1       23s
+replicaset.apps/backend-65ffd99cb4    0         0         0       3m36s
+replicaset.apps/frontend-554fb9788f   2         2         2       3m36s
+
+NAME                                STATUS   VOLUME      CAPACITY   ACCESS MODES   STORAGECLASS       VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/sqlite-data   Bound    sqlite-pv   1Gi        RWO            fintech-hostpath   <unset>                 24s
+
+NAME                                                          POD-SELECTOR   AGE
+networkpolicy.networking.k8s.io/allow-backend-from-frontend   app=backend    3m36s
+networkpolicy.networking.k8s.io/allow-frontend-ingress        app=frontend   3m36s
+networkpolicy.networking.k8s.io/default-deny-ingress          <none>         3m36s
+
+NAME                     TYPE     DATA   AGE
+secret/fintech-secrets   Opaque   2      3m37s
+
+NAME                         DATA   AGE
+configmap/backend-config     2      3m37s
+configmap/frontend-nginx     1      3m37s
+configmap/kube-root-ca.crt   1      3m37s
+
+NAME                              SECRETS   AGE
+serviceaccount/default            0         3m37s
+serviceaccount/fintech-backend    0         3m36s
+serviceaccount/fintech-frontend   0         3m36s
+
+NAME        CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                 STORAGECLASS       VOLUMEATTRIBUTESCLASS   REASON   AGE
+sqlite-pv   1Gi        RWO            Retain           Bound    fintech/sqlite-data   fintech-hostpath   <unset>                          24s

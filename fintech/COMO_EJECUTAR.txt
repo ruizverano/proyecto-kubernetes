@@ -1,0 +1,27 @@
+FinTech Solutions — Actividad 3 (Kubernetes en Vagrant/KVM)
+
+Requisitos en el anfitrión: Vagrant + libvirt/KVM, Docker (solo para construir imágenes).
+
+Si Vagrant falla por NFS, limpia exports una vez:
+  sudo "/home/ruiz/Documentos/Maestria en DEVOPS UNIR/scripts/kvm-vagrant/limpiar-nfs-exports.sh"
+
+Desde este directorio (el que contiene Vagrantfile y k8s/):
+
+    export VAGRANT_DEFAULT_PROVIDER=libvirt
+    chmod +x scripts/*.sh provisioning/*.sh
+    ./scripts/01-crear-cluster.sh
+    ./scripts/02-construir-imagenes.sh
+    ./scripts/03-desplegar.sh
+    ./scripts/04-verificar.sh
+
+Clúster de dos nodos:
+  control-plane  fintech-control  192.168.56.30
+  worker         fintech-worker   192.168.56.31
+
+Aplicación:  http://192.168.56.30:30080
+API directa: http://192.168.56.30:30050/api/health
+
+Nota: tras instalar Calico, SSH/Vagrant por la red de gestión puede fallar.
+Los scripts usan la red privada 192.168.56.0/24.
+
+Destruir el laboratorio:  vagrant destroy -f

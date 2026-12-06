@@ -1,0 +1,45 @@
+# Volumen persistente manual (hostPath) + PVC.
+# En un clúster kubeadm de laboratorio no hay StorageClass por defecto;
+# el PV se ancla al control-plane y el Deployment del backend usa ese nodo.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: sqlite-pv
+  labels:
+    app: backend
+    storage: sqlite
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: fintech-hostpath
+  hostPath:
+    path: /data/fintech-sqlite
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - fintech-control
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sqlite-data
+  namespace: fintech
+  labels:
+    app: backend
+    storage: sqlite
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fintech-hostpath
+  resources:
+    requests:
+      storage: 1Gi
+  volumeName: sqlite-pv
