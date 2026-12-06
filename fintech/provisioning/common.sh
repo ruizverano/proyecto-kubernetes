@@ -19,9 +19,28 @@ if [[ -f /etc/apt/sources.list ]]; then
   sed -i 's|https\?://mirrors\.kernel\.org/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
 fi
 
-echo "==> [common] Desactivar swap"
-swapoff -a
-sed -i '/ swap / s/^/#/' /etc/fstab
+echo "==> [common] Desactivar swap (kubelet no arranca con swap activo)"
+swapoff -a || true
+# Cubrir tanto "swap" genérico como /swap.img de Ubuntu
+sed -i '/\sswap\s/s/^/#/' /etc/fstab || true
+sed -i 's|^/swap.img|# /swap.img|' /etc/fstab || true
+# Persistente ante reinicios: servicio one-shot por si fstab falla
+cat >/etc/systemd/system/disable-swap.service <<'UNIT'
+[Unit]
+Description=Disable swap for Kubernetes
+Before=kubelet.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/swapoff -a
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now disable-swap.service
 
 echo "==> [common] Módulos y sysctl para Kubernetes"
 cat >/etc/modules-load.d/k8s.conf <<'EOF'
