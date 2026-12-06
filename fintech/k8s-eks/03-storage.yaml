@@ -1,13 +1,32 @@
-# En EKS (Academy) evitamos PVC/EBS: el driver CSI suele faltar o LabRole
-# no puede crear volúmenes. emptyDir basta para la demo con SQLite.
-# (En el lab local kubeadm sí usamos PVC hostPath.)
-apiVersion: v1
-kind: ConfigMap
+# StorageClass para volúmenes EBS gp3 cifrados, aprovisionados por el add-on
+# aws-ebs-csi-driver. (La StorageClass gp2 por defecto usa el provisioner in-tree
+# kubernetes.io/aws-ebs, que ya no aprovisiona: por eso el PVC quedaba Pending.)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
 metadata:
-  name: storage-note
+  name: ebs-gp3
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+# El EBS se crea en la zona del nodo donde se programa el pod (un EBS solo se
+# monta dentro de su AZ).
+volumeBindingMode: WaitForFirstConsumer
+# Laboratorio: al borrar el PVC se borra el EBS para no dejar costes.
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
   namespace: fintech
   labels:
-    app: backend
-    storage: sqlite
-data:
-  note: "SQLite en emptyDir (sin EBS/PVC en este entorno Academy)"
+    app: postgres
+spec:
+  accessModes:
+    - ReadWriteOnce            # un EBS se monta en un único nodo
+  storageClassName: ebs-gp3
+  resources:
+    requests:
+      storage: 5Gi

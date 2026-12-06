@@ -1,41 +1,79 @@
 FinTech en EKS (CloudShell + tu PC con Docker)
+Arquitectura: frontend (x2) -> backend (x2) -> PostgreSQL (x1, PVC en EBS gp3)
 
-Cuenta: 779127595354  Región: us-east-1
+Región: us-east-1   Clúster: fintech-act3   Node group: fintech-workers
 
-=== A) En CloudShell: repositorios ECR ===
+=== A) Imagen del backend con PostgreSQL (en tu PC, carpeta fintech) ===
 
-aws ecr create-repository --repository-name fintech-backend --region us-east-1
-aws ecr create-repository --repository-name fintech-frontend --region us-east-1
+# Los manifiestos usan Docker Hub (ingruiz/*). El backend nuevo lleva la
+# etiqueta act3-pg; el frontend no cambia (ingruiz/fintech-frontend:act3).
 
-=== B) En tu PC (carpeta fintech): construir y subir ===
+docker build --platform linux/amd64 -t ingruiz/fintech-backend:act3-pg ./backend
+docker push ingruiz/fintech-backend:act3-pg
 
-# Credenciales: AWS Academy → Learner Lab → AWS Details → Show
-# (Access key, Secret key y Session token)
+# Alternativa con ECR (cambiar la imagen en k8s-eks/05-backend.yaml):
+#   aws ecr create-repository --repository-name fintech-backend --region us-east-1
+#   aws ecr get-login-password --region us-east-1 | docker login --username AWS \
+#     --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+#   docker tag ingruiz/fintech-backend:act3-pg <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/fintech-backend:act3-pg
+#   docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/fintech-backend:act3-pg
 
-export AWS_ACCESS_KEY_ID=...
-export AWS_SECRET_ACCESS_KEY=...
-export AWS_SESSION_TOKEN=...
-export AWS_DEFAULT_REGION=us-east-1
-
-aws ecr get-login-password --region us-east-1 \
-  | docker login --username AWS --password-stdin 779127595354.dkr.ecr.us-east-1.amazonaws.com
-
-docker build -t fintech-backend:act3 ./backend
-docker build -t fintech-frontend:act3 ./frontend
-
-docker tag fintech-backend:act3 779127595354.dkr.ecr.us-east-1.amazonaws.com/fintech-backend:act3
-docker tag fintech-frontend:act3 779127595354.dkr.ecr.us-east-1.amazonaws.com/fintech-frontend:act3
-
-docker push 779127595354.dkr.ecr.us-east-1.amazonaws.com/fintech-backend:act3
-docker push 779127595354.dkr.ecr.us-east-1.amazonaws.com/fintech-frontend:act3
-
-=== C) Subir manifiestos a CloudShell y aplicar ===
-
-# Desde Actions de CloudShell → Upload file (carpeta k8s-eks), luego:
+=== B) Preparar el clúster (CloudShell, una sola vez) ===
 
 aws eks update-kubeconfig --region us-east-1 --name fintech-act3
-kubectl apply -f k8s-eks/
-kubectl get pods -n fintech -w
-kubectl get svc frontend -n fintech
 
-# Cuando EXTERNAL-IP tenga valor, abre http://ESA_IP/
+# 1) Driver EBS CSI: la StorageClass gp2 por defecto usa el provisioner in-tree
+#    (kubernetes.io/aws-ebs), que ya no crea volúmenes -> el PVC quedaba Pending.
+aws eks create-addon --cluster-name fintech-act3 --addon-name aws-ebs-csi-driver
+
+# 2) En AWS Academy no se pueden crear roles IAM para pods (IRSA / Pod Identity):
+#    el driver usa el rol del nodo (LabRole) a través de IMDSv2. Los nodos AL2023
+#    vienen con hop limit 1 y los pods no llegan al IMDS -> se sube a 2.
+for id in $(aws ec2 describe-instances \
+    --filters Name=tag:eks:nodegroup-name,Values=fintech-workers Name=instance-state-name,Values=running \
+    --query 'Reservations[].Instances[].InstanceId' --output text); do
+  aws ec2 modify-instance-metadata-options --instance-id "$id" \
+    --http-put-response-hop-limit 2 --http-endpoint enabled
+done
+kubectl -n kube-system rollout restart deployment/ebs-csi-controller
+aws eks wait addon-active --cluster-name fintech-act3 --addon-name aws-ebs-csi-driver
+
+# 3) Activar NetworkPolicy en el VPC CNI (si no, las políticas se declaran pero no se aplican)
+aws eks create-addon --cluster-name fintech-act3 --addon-name vpc-cni \
+  --configuration-values '{"enableNetworkPolicy":"true"}' --resolve-conflicts OVERWRITE
+aws eks wait addon-active --cluster-name fintech-act3 --addon-name vpc-cni
+
+=== C) Desplegar (CloudShell: Actions -> Upload file de la carpeta k8s-eks) ===
+
+# Secret de la BD: contraseña aleatoria creada en el clúster, no en un fichero
+kubectl create namespace fintech --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n fintech create secret generic db-credentials \
+  --from-literal=DB_USER=fintech --from-literal=DB_PASSWORD="$(openssl rand -hex 16)"
+
+kubectl apply -f k8s-eks/           # o: kubectl apply -f fintech-eks-all.yaml
+kubectl -n fintech rollout status deployment/postgres
+kubectl -n fintech rollout status deployment/backend
+kubectl -n fintech rollout status deployment/frontend
+
+=== D) Verificar ===
+
+kubectl get nodes -o wide
+kubectl -n fintech get pods -o wide          # 1 postgres + 2 backend + 2 frontend
+kubectl -n fintech get svc                   # postgres/backend ClusterIP, frontend LoadBalancer
+kubectl -n fintech get pvc                   # postgres-data Bound (EBS gp3)
+kubectl -n fintech get networkpolicy
+
+# Cuando EXTERNAL-IP del Service frontend tenga valor:
+HOST=$(kubectl -n fintech get svc frontend -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+curl -s http://$HOST/api/health     # {"status":"ok",...,"database":"up"}
+curl -s http://$HOST/api/summary
+
+# NetworkPolicy: un pod ajeno NO llega a PostgreSQL (timeout)
+kubectl -n fintech run np-test --rm -i --restart=Never --image=busybox:1.36 \
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000}}}' -- \
+  sh -c 'nc -zv -w 5 postgres 5432'
+
+=== E) Borrar al terminar (créditos) ===
+
+kubectl delete namespace fintech      # elimina el LoadBalancer y el volumen EBS
+# Después: eliminar el node group y el clúster desde la consola de EKS.
