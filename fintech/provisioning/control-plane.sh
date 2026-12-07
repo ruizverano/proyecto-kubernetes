@@ -25,6 +25,9 @@ export KUBECONFIG=/etc/kubernetes/admin.conf
 
 echo "==> [control] Red de pods (Calico — NetworkPolicy)"
 kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.1/manifests/calico.yaml
+# Forzar que Calico use la red privada del laboratorio (192.168.56.0/24) y no la NAT,
+# que en VirtualBox tiene la misma IP (10.0.2.15) en ambos nodos.
+kubectl -n kube-system set env daemonset/calico-node IP_AUTODETECTION_METHOD="cidr=${CONTROL_IP%.*}.0/24"
 
 # Permitir programar pods también en el control-plane (laboratorio de 2 nodos)
 kubectl taint nodes fintech-control node-role.kubernetes.io/control-plane- 2>/dev/null || true

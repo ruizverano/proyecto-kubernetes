@@ -16,8 +16,8 @@ else
   VAGRANT_BIN=(vagrant)
 fi
 
-KEY_CONTROL="${ROOT}/.vagrant/machines/control/libvirt/private_key"
-KEY_WORKER="${ROOT}/.vagrant/machines/worker/libvirt/private_key"
+KEY_CONTROL="${ROOT}/.vagrant/machines/control/${VAGRANT_DEFAULT_PROVIDER}/private_key"
+KEY_WORKER="${ROOT}/.vagrant/machines/worker/${VAGRANT_DEFAULT_PROVIDER}/private_key"
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15)
 
 ssh_control() {
