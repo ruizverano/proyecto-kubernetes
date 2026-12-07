@@ -12,20 +12,22 @@ Vagrant.configure("2") do |config|
   config.vm.box = "generic/ubuntu2204"
 
   # Sin NFS: el plugin intenta reescribir /etc/exports (requiere sudo).
-  # rsync se activa explícitamente; si el global ya montó /vagrant, se refuerza aquí.
   config.nfs.functional = false
-  config.vm.synced_folder ".", "/vagrant", type: "rsync",
-    rsync__exclude: [".git/", "node_modules/", ".vagrant/", "*.img"]
 
-  config.vm.provider "libvirt" do |lv|
+  config.vm.provider "libvirt" do |lv, override|
     lv.cpus = 2
     lv.memory = 3072
+    # libvirt (Linux): rsync, unidireccional host→guest.
+    override.vm.synced_folder ".", "/vagrant", type: "rsync",
+      rsync__exclude: [".git/", "node_modules/", ".vagrant/", "*.img"]
   end
 
   config.vm.provider "virtualbox" do |vb, override|
     override.vm.box = "bento/ubuntu-22.04"
     vb.cpus = 2
     vb.memory = 3072
+    # VirtualBox (Windows): carpeta compartida nativa; no requiere rsync.
+    override.vm.synced_folder ".", "/vagrant", type: "virtualbox"
   end
 
   # ---------- Nodo 1: control-plane ----------
