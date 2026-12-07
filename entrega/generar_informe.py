@@ -208,7 +208,7 @@ def main():
     heading(doc, "2. Aplicación de partida")
     body(
         doc,
-        "El frontend es React servido por Nginx. El backend es Node.js/Express con SQLite. Al iniciar, la API crea tablas e inserta un administrador y cuatro movimientos de ejemplo (ingresos 3.200 € y 450 €; gastos 780 € y 240 €; balance 2.630 €). Nginx reenvía /api al Service backend dentro del clúster.",
+        "El frontend es React servido por Nginx. El backend es Node.js/Express con cliente pg hacia PostgreSQL. Al iniciar, la API crea tablas e inserta un administrador y cuatro movimientos de ejemplo (ingresos 3.200 € y 450 €; gastos 780 € y 240 €; balance 2.630 €). Nginx reenvía /api al Service backend dentro del clúster.",
     )
 
     heading(doc, "3. Entorno A — Clúster local (Vagrant/KVM + kubeadm)")
@@ -225,13 +225,14 @@ def main():
     heading(doc, "3.2. Cargas, servicios, almacenamiento y seguridad", level=2)
     body(
         doc,
-        "Deployments en el namespace fintech: backend con 1 réplica (SQLite) y estrategia Recreate; frontend con 2 réplicas. Services NodePort 30080 (frontend) y 30050 (backend). Persistencia con PV hostPath + PVC sqlite-data anclados a fintech-control. Seguridad: ResourceQuota/LimitRange, Secret, ConfigMaps, ServiceAccounts, Role/RoleBinding, SecurityContext restrictivo y NetworkPolicies con denegación por defecto.",
+        "Deployments en el namespace fintech: postgres (1 réplica), backend (2 réplicas) y frontend (2 réplicas). Services NodePort 30080 (frontend) y ClusterIP para backend y postgres. Persistencia de PostgreSQL con PV hostPath + PVC postgres-data anclados a fintech-control. Seguridad: ResourceQuota/LimitRange, Secret de credenciales de BD, ConfigMaps, ServiceAccounts, Role/RoleBinding, SecurityContext restrictivo y NetworkPolicies con denegación por defecto (solo el backend alcanza postgres).",
     )
     add_table(
         doc,
         ["Recurso", "Réplicas", "Imagen", "Puerto"],
         [
-            ["Deployment backend", "1", "fintech-backend:act3", "5000"],
+            ["Deployment postgres", "1", "postgres:16-alpine", "5432"],
+            ["Deployment backend", "2", "fintech-backend:act3-pg", "5000"],
             ["Deployment frontend", "2", "fintech-frontend:act3", "8080"],
         ],
     )
@@ -248,7 +249,7 @@ def main():
     heading(doc, "4.1. Creación del clúster y grupo de nodos", level=2)
     body(
         doc,
-        "En AWS Academy Learner Lab (cuenta de laboratorio, región us-east-1) se creó el clúster EKS fintech-act3 con configuración personalizada y Auto Mode desactivado (el rol LabRole del lab no permite el modo automático). Kubernetes 1.31, rol de clúster LabRole, VPC por defecto con varias subredes y endpoint público+privado.",
+        "En AWS Academy Learner Lab (cuenta de laboratorio, región us-east-1) se creó el clúster EKS fintech-act3 con configuración personalizada y Auto Mode desactivado (el rol LabRole del lab no permite el modo automático). Kubernetes 1.37, rol de clúster LabRole, VPC por defecto con varias subredes y endpoint público+privado.",
     )
     body(
         doc,
@@ -268,44 +269,44 @@ def main():
     heading(doc, "4.2. Imágenes, manifiestos y adaptaciones EKS", level=2)
     body(
         doc,
-        "Las mismas imágenes de aplicación se etiquetaron y publicaron en Docker Hub (ingruiz/fintech-backend:act3 e ingruiz/fintech-frontend:act3) para evitar la fricción de credenciales temporales de ECR en el laboratorio Academy. Los manifiestos EKS viven en k8s-eks/: mismos namespace, ConfigMaps, Secret, RBAC y NetworkPolicies que en local.",
+        "Las mismas imágenes de aplicación se etiquetaron y publicaron en Docker Hub (ingruiz/fintech-backend:act3-pg e ingruiz/fintech-frontend:act3) para evitar la fricción de credenciales temporales de ECR en el laboratorio Academy. Los manifiestos EKS viven en k8s-eks/: mismos namespace, ConfigMaps, Secret de BD, RBAC y NetworkPolicies que en local, más el Deployment de PostgreSQL.",
     )
     body(
         doc,
-        "Diferencias respecto al lab kubeadm: (1) sin nodeSelector hacia fintech-control; (2) Service frontend tipo LoadBalancer (ELB clásico) y backend ClusterIP; (3) almacenamiento SQLite en emptyDir, porque el PVC gp2 quedó Pending (provisioner in-tree / falta de EBS CSI usable con LabRole). Se documenta como limitación del entorno Academy, no del diseño de la app.",
+        "Diferencias respecto al lab kubeadm: (1) sin nodeSelector hacia fintech-control; (2) Service frontend tipo LoadBalancer (ELB clásico) y backend/postgres ClusterIP; (3) PostgreSQL con PVC postgres-data Bound en StorageClass ebs-gp3 mediante el add-on aws-ebs-csi-driver. En Academy el CSI usa el rol del nodo (LabRole) vía IMDSv2, por lo que se elevó el hop limit de metadatos a 2 en las EC2 del node group. Un intento previo con el provisioner in-tree gp2 dejó el PVC Pending; se documenta como paso de diagnóstico superado al adoptar EBS CSI.",
     )
     add_table(
         doc,
         ["Aspecto", "Local (kubeadm)", "EKS (Academy)"],
         [
             ["Nodos", "2 VMs Vagrant", "2 EC2 t3.medium (managed node group)"],
-            ["Imágenes", "ctr import local", "Docker Hub ingruiz/*:act3"],
+            ["Imágenes", "ctr import local", "Docker Hub ingruiz/* (backend:act3-pg)"],
             ["Frontend", "NodePort 30080", "LoadBalancer (ELB)"],
-            ["Backend", "NodePort 30050", "ClusterIP"],
-            ["SQLite", "PVC hostPath", "emptyDir (sin EBS CSI)"],
-            ["CNI / políticas", "Calico + NetworkPolicy", "VPC CNI + mismas políticas declaradas"],
+            ["Backend", "ClusterIP (×2)", "ClusterIP (×2)"],
+            ["PostgreSQL", "PVC hostPath", "PVC EBS gp3 (CSI)"],
+            ["CNI / políticas", "Calico + NetworkPolicy", "VPC CNI (NetworkPolicy) + mismas políticas"],
         ],
     )
 
     heading(doc, "4.3. Puesta en marcha y verificación en EKS", level=2)
     body(
         doc,
-        "Desde CloudShell se aplicó fintech-eks-all.yaml. Tras sustituir el volumen del backend por emptyDir, los tres pods quedaron Running (1 backend + 2 frontend). El Service frontend obtuvo EXTERNAL-IP del ELB. curl devolvió HTTP 200 en / y {\"status\":\"ok\"} en /api/health. El navegador mostró el Dashboard financiero con los mismos totales que en local (3.650 / 1.020 / 2.630 €).",
+        "Desde CloudShell se aplicaron los manifiestos de k8s-eks/ (namespace, cuotas, ConfigMaps, Secret de BD, StorageClass ebs-gp3, PVC, postgres, backend, frontend y NetworkPolicies). Quedaron Running cinco pods (1 postgres + 2 backend + 2 frontend) y el PVC postgres-data Bound (5 Gi, ebs-gp3). El Service frontend obtuvo EXTERNAL-IP del ELB. curl devolvió {\"status\":\"ok\",\"database\":\"up\"} en /api/health. El navegador mostró el Dashboard financiero con los totales semilla (3.650 / 1.020 / 2.630 €) y se verificó la escritura registrando un movimiento de prueba que actualizó listado y totales.",
     )
     add_figure(
         doc,
         CAP / "Captura de pantalla_20261206_114104.png",
-        "Figura 3. Aplicación de manifiestos; frontend Running y backend pendiente del PVC.",
+        "Figura 3. Aplicación de manifiestos EKS (namespace fintech y recursos declarativos).",
     )
     add_figure(
         doc,
         CAP / "Captura de pantalla_20261206_114444.png",
-        "Figura 4. Tras emptyDir: backend y frontends Running; LoadBalancer con EXTERNAL-IP.",
+        "Figura 4. Pods Running y Service frontend tipo LoadBalancer con EXTERNAL-IP.",
     )
     add_figure(
         doc,
         CAP / "Captura de pantalla_20261206_114810.png",
-        "Figura 5. FinTech Dashboard publicado por el ELB de EKS (verificación funcional).",
+        "Figura 5. FinTech Dashboard publicado por el ELB de EKS (PostgreSQL en backend).",
     )
     evid_eks = read_text(EV_EKS).strip()
     if evid_eks:
@@ -330,7 +331,7 @@ def main():
     heading(doc, "6. Conclusiones")
     body(
         doc,
-        "Se ha desplegado FinTech de forma declarativa en dos clústeres de dos nodos: uno reproducible en Vagrant/KVM y otro gestionado en Amazon EKS dentro de AWS Academy. Las cargas, el balanceo, la seguridad (RBAC, Secrets, SecurityContext, NetworkPolicy) y la verificación HTTP cubren la rúbrica. Las adaptaciones EKS (LoadBalancer, Docker Hub, emptyDir) responden a límites reales del laboratorio cloud sin cambiar la arquitectura de la aplicación. El entorno local se destruye con vagrant destroy -f; el de AWS se elimina borrando el clúster fintech-act3 para no consumir crédito.",
+        "Se ha desplegado FinTech de forma declarativa en dos clústeres de dos nodos: uno reproducible en Vagrant/KVM y otro gestionado en Amazon EKS dentro de AWS Academy. En ambos entornos la API persiste en PostgreSQL (PVC hostPath en local; PVC EBS gp3 con CSI en EKS). Las cargas, el balanceo, la seguridad (RBAC, Secrets, SecurityContext, NetworkPolicy) y la verificación HTTP (/api/health con database up y escritura desde el dashboard) cubren la rúbrica. Las adaptaciones EKS (LoadBalancer, Docker Hub, EBS CSI con LabRole/IMDS hop 2) responden a límites reales del laboratorio cloud sin cambiar la arquitectura de la aplicación. El entorno local se destruye con vagrant destroy -f; el de AWS se elimina borrando el namespace y el clúster fintech-act3 para no consumir crédito.",
     )
 
     doc.save(OUT)
